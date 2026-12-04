@@ -1,0 +1,1578 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebGL 3D Auto-Rigger Studio — Rigging &amp; Skinning no Navegador</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b0e14;
+      font-family: 'Inter', sans-serif;
+      color: #e2e8f0;
+    }
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    ::-webkit-scrollbar-thumb { background: rgba(45, 212, 191, 0.35); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(45, 212, 191, 0.65); }
+
+    /* Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1e293b;
+      height: 5px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #10b981;
+      cursor: pointer;
+      border: 2px solid #090d14;
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.65);
+    }
+
+    .studio-panel {
+      background: rgba(17, 21, 28, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(51, 65, 85, 0.65);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Dropzone Overlay */
+    #drop-overlay {
+      transition: opacity 0.2s ease;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+
+  <!-- Viewport 3D Principal -->
+  <div id="viewport"></div>
+
+  <!-- Overlay de Arrastar e Soltar Arquivos -->
+  <div id="drop-overlay" class="fixed inset-0 z-50 bg-slate-950/85 border-4 border-dashed border-emerald-400 flex flex-col items-center justify-center pointer-events-none opacity-0">
+    <div class="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-400 flex items-center justify-center mb-4">
+      <svg class="w-8 h-8 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+    </div>
+    <h2 class="text-xl font-bold text-white">Solte seu modelo 3D aqui</h2>
+    <p class="text-sm text-slate-400 mt-1">Suporta .GLB, .GLTF, .FBX e .OBJ</p>
+  </div>
+
+  <!-- Input de Arquivo Oculto -->
+  <input type="file" id="file-input" accept=".glb,.gltf,.fbx,.obj" class="hidden" />
+
+  <!-- BARRA SUPERIOR (WORKFLOW PIPELINE) -->
+  <header class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Logo + Importação -->
+    <div class="studio-panel rounded-xl px-3 py-2 flex items-center gap-2.5 pointer-events-auto">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-cyan-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+        <svg class="w-4 h-4 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+      </div>
+      <div class="mr-2">
+        <h1 class="text-xs sm:text-sm font-bold tracking-tight text-white">AUTO-RIGGER <span class="text-emerald-400 font-mono-tech">STUDIO</span></h1>
+        <p id="mesh-status-label" class="text-[10px] text-slate-400 font-mono-tech">Nenhum modelo carregado</p>
+      </div>
+
+      <button id="btn-import" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white border border-slate-600/80 transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+        Importar 3D
+      </button>
+
+      <button id="btn-load-sample" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-xs font-semibold text-emerald-300 border border-emerald-500/40 transition">
+        Modelo Teste
+      </button>
+    </div>
+
+    <!-- Etapas do Pipeline (1. Marcadores -> 2. Auto-Rig -> 3. Pose & Exportar) -->
+    <div class="studio-panel rounded-xl p-1.5 flex items-center gap-1 pointer-events-auto">
+      <button id="step-markers" class="step-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 transition flex items-center gap-1.5">
+        <span class="w-4 h-4 rounded-full bg-cyan-500/30 text-[10px] flex items-center justify-center">1</span>
+        Marcadores
+      </button>
+
+      <button id="btn-auto-rig" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-md shadow-emerald-500/25 transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+        Gerar Rig (Auto-Rig)
+      </button>
+
+      <button id="step-pose" disabled class="step-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 cursor-not-allowed transition flex items-center gap-1.5">
+        <span class="w-4 h-4 rounded-full bg-slate-800 text-[10px] flex items-center justify-center">2</span>
+        Modo Pose
+      </button>
+
+      <div class="w-px h-5 bg-slate-700 mx-1"></div>
+
+      <button id="btn-export-glb" disabled class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800/70 text-slate-500 border border-slate-700/60 cursor-not-allowed transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+        Exportar .GLB
+      </button>
+    </div>
+  </header>
+
+  <!-- PAINEL ESQUERDO: MARCADORES OU HIERARQUIA DE OSSOS -->
+  <aside id="panel-left" class="fixed top-20 left-3 bottom-12 w-64 sm:w-72 studio-panel rounded-xl z-20 flex flex-col overflow-hidden">
+    <!-- Conteúdo Modo 1: Marcadores Anatômicos -->
+    <div id="left-markers-view" class="flex flex-col h-full">
+      <div class="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-cyan-300">Pontos Anatômicos</span>
+        <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+          <input type="checkbox" id="toggle-mirror" checked class="accent-cyan-400 w-3.5 h-3.5 rounded" />
+          Espelhar X
+        </label>
+      </div>
+
+      <div class="p-3 border-b border-slate-800/80 bg-slate-900/40 space-y-2">
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          Clique em um marcador na lista ou diretamente no modelo 3D e arraste as setas (Gizmo) para alinhar às articulações.
+        </p>
+        <button id="btn-autofit-markers" class="w-full py-1.5 px-2.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/35 text-xs font-semibold transition">
+          Auto-Ajustar ao Modelo
+        </button>
+      </div>
+
+      <div id="marker-list" class="p-2.5 overflow-y-auto flex-1 space-y-1">
+        <!-- Populado via JS -->
+      </div>
+    </div>
+
+    <!-- Conteúdo Modo 2: Hierarquia de Ossos (Armature Outliner) -->
+    <div id="left-skeleton-view" class="hidden flex-col h-full">
+      <div class="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-emerald-300">Esqueleto Gerado</span>
+        <span id="bone-count-pill" class="text-[10px] font-mono-tech px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">22 Ossos</span>
+      </div>
+      <div class="px-3 py-2 border-b border-slate-800/80 bg-slate-900/40 text-[11px] text-slate-400">
+        Selecione um osso abaixo para inspecionar sua rotação e o mapa de calor de pesos (Weight Heatmap).
+      </div>
+      <div id="bone-hierarchy-list" class="p-2 overflow-y-auto flex-1 font-mono-tech text-[11px] space-y-0.5">
+        <!-- Populado via JS -->
+      </div>
+    </div>
+  </aside>
+
+  <!-- PAINEL DIREITO: VISUALIZAÇÃO, ANIMAÇÕES E INSPETOR DE JUNTAS -->
+  <aside id="panel-right" class="fixed top-20 right-3 bottom-12 w-72 sm:w-80 studio-panel rounded-xl z-20 flex flex-col overflow-hidden">
+    <!-- Métricas da Malha -->
+    <div class="px-3.5 py-2.5 border-b border-slate-800 bg-slate-950/40 grid grid-cols-3 gap-2 text-center font-mono-tech">
+      <div>
+        <div class="text-[10px] text-slate-500">VÉRTICES</div>
+        <div id="stat-verts" class="text-xs font-semibold text-slate-200">0</div>
+      </div>
+      <div>
+        <div class="text-[10px] text-slate-500">TRIÂNGULOS</div>
+        <div id="stat-tris" class="text-xs font-semibold text-slate-200">0</div>
+      </div>
+      <div>
+        <div class="text-[10px] text-slate-500">STATUS</div>
+        <div id="stat-rig" class="text-xs font-semibold text-cyan-400">Estático</div>
+      </div>
+    </div>
+
+    <div class="p-3.5 overflow-y-auto flex-1 space-y-4">
+      <!-- Opções de Viewport -->
+      <div>
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Visualização Viewport</div>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-900/80 border border-slate-800 cursor-pointer hover:border-slate-700">
+            <span class="text-xs text-slate-200">Raio-X Malha</span>
+            <input type="checkbox" id="toggle-xray" checked class="accent-cyan-400 w-4 h-4 rounded cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-900/80 border border-slate-800 cursor-pointer hover:border-slate-700">
+            <span class="text-xs text-slate-200">Wireframe</span>
+            <input type="checkbox" id="toggle-wireframe" class="accent-cyan-400 w-4 h-4 rounded cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-900/80 border border-slate-800 cursor-pointer hover:border-slate-700">
+            <span class="text-xs text-slate-200">Esqueleto</span>
+            <input type="checkbox" id="toggle-skeleton" checked class="accent-emerald-400 w-4 h-4 rounded cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-900/80 border border-slate-800 cursor-pointer hover:border-slate-700">
+            <span class="text-xs text-slate-200">Mapa Pesos</span>
+            <input type="checkbox" id="toggle-heatmap" class="accent-amber-400 w-4 h-4 rounded cursor-pointer" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Configurações de Cálculo de Skinning -->
+      <div id="skinning-settings-box" class="bg-slate-900/60 p-3 rounded-xl border border-slate-800/90 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Suavidade do Skinning</span>
+          <span id="val-falloff" class="text-[11px] font-mono-tech text-emerald-400">3.5</span>
+        </div>
+        <input type="range" id="slider-falloff" min="1.5" max="7.0" step="0.5" value="3.5" class="w-full" />
+        <p class="text-[10px] text-slate-400">
+          Valores menores criam transições mais suaves entre articulações; valores maiores deixam cada membro mais rígido.
+        </p>
+      </div>
+
+      <!-- Animações de Teste (Disponível após Auto-Rig) -->
+      <div id="animation-section" class="opacity-45 pointer-events-none transition-opacity">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Testar Animações (Tempo Real)</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-anim="idle" class="anim-btn py-2 px-2.5 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-left">
+            Idle (Respiração)
+          </button>
+          <button data-anim="walk" class="anim-btn py-2 px-2.5 rounded-lg text-xs font-medium bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700 text-left">
+            Caminhar (Walk)
+          </button>
+          <button data-anim="run" class="anim-btn py-2 px-2.5 rounded-lg text-xs font-medium bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700 text-left">
+            Correr (Run)
+          </button>
+          <button data-anim="wave" class="anim-btn py-2 px-2.5 rounded-lg text-xs font-medium bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700 text-left">
+            Acenar (Wave)
+          </button>
+          <button data-anim="bind" class="anim-btn col-span-2 py-1.5 px-2.5 rounded-lg text-xs font-medium bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700 text-center">
+            Bind Pose (Pose Original)
+          </button>
+        </div>
+      </div>
+
+      <!-- Inspetor Manual de Rotação do Osso Selecionado -->
+      <div id="bone-inspector-section" class="opacity-45 pointer-events-none transition-opacity">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Rotação Manual: <span id="selected-bone-name" class="text-emerald-400 font-mono-tech">Hips</span></span>
+          <button id="btn-reset-bone-rot" class="text-[10px] text-cyan-400 hover:underline font-mono-tech">Zerar</button>
+        </div>
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-800/90 space-y-2.5">
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-red-400 font-mono-tech">Eixo X (Pitch)</span>
+              <span id="val-rot-x" class="font-mono-tech text-slate-300">0°</span>
+            </div>
+            <input type="range" id="slider-rot-x" min="-120" max="120" value="0" class="w-full" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-emerald-400 font-mono-tech">Eixo Y (Yaw)</span>
+              <span id="val-rot-y" class="font-mono-tech text-slate-300">0°</span>
+            </div>
+            <input type="range" id="slider-rot-y" min="-120" max="120" value="0" class="w-full" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-sky-400 font-mono-tech">Eixo Z (Roll)</span>
+              <span id="val-rot-z" class="font-mono-tech text-slate-300">0°</span>
+            </div>
+            <input type="range" id="slider-rot-z" min="-120" max="120" value="0" class="w-full" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Toast / Notificação Flutuante -->
+  <div id="toast" class="fixed bottom-12 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-slate-900/95 border border-emerald-500/50 text-xs font-medium text-emerald-200 shadow-xl opacity-0 pointer-events-none transition-opacity duration-200">
+    Mensagem do sistema
+  </div>
+
+  <!-- Barra de Status Inferior -->
+  <footer class="fixed bottom-2.5 left-3 right-3 z-20 flex items-center justify-between text-[11px] text-slate-400 font-mono-tech pointer-events-none">
+    <div class="studio-panel rounded-lg px-3 py-1 pointer-events-auto">
+      Formatos: <span class="text-slate-200">.GLB / .GLTF / .FBX / .OBJ</span> • Exportação com Esqueleto &amp; Animações
+    </div>
+    <div class="studio-panel rounded-lg px-3 py-1 hidden sm:block pointer-events-auto">
+      Botão Esq: Orbitar • Botão Dir: Mover • Scroll: Zoom
+    </div>
+  </footer>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { TransformControls } from 'three/addons/controls/TransformControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+    import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+    import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+
+    /**
+     * ============================================================================
+     * 1. SETUP DA CENA WEBGL, ILUMINAÇÃO E CONTROLES DE CÂMERA
+     * ============================================================================
+     */
+    const viewport = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0e14);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.05, 100);
+    camera.position.set(0, 1.25, 3.3);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    viewport.appendChild(renderer.domElement);
+
+    const orbitControls = new OrbitControls(camera, renderer.domElement);
+    orbitControls.target.set(0, 0.95, 0);
+    orbitControls.enableDamping = true;
+    orbitControls.dampingFactor = 0.06;
+    orbitControls.update();
+
+    // TransformControls (Gizmo 3D para arrastar os marcadores anatômicos)
+    const transformControls = new TransformControls(camera, renderer.domElement);
+    transformControls.setSize(0.75);
+    scene.add(transformControls);
+
+    transformControls.addEventListener('dragging-changed', (event) => {
+      orbitControls.enabled = !event.value;
+    });
+
+    // Iluminação de Estúdio
+    const hemiLight = new THREE.HemisphereLight(0xe2e8f0, 0x0f172a, 0.9);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.8);
+    dirLight.position.set(2.5, 4.0, 3.0);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    scene.add(dirLight);
+
+    const rimLight = new THREE.DirectionalLight(0x2dd4bf, 1.2);
+    rimLight.position.set(-2.5, 2.0, -2.5);
+    scene.add(rimLight);
+
+    // Grid de Referência no Chão (1 unidade = 1 metro)
+    const grid = new THREE.GridHelper(6, 24, 0x10b981, 0x1e293b);
+    grid.material.opacity = 0.35;
+    grid.material.transparent = true;
+    scene.add(grid);
+
+    // Notificação Toast
+    let toastTimeout = null;
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed bottom-12 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-slate-900/95 border ${
+        isError ? 'border-red-500/60 text-red-200' : 'border-emerald-500/50 text-emerald-200'
+      } text-xs font-medium shadow-xl transition-opacity duration-200 opacity-100`;
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 3200);
+    }
+
+    /**
+     * ============================================================================
+     * 2. ESTADO GLOBAL DO AUTO-RIGGER
+     * ============================================================================
+     */
+    const state = {
+      mode: 'markers', // 'markers' | 'pose'
+      rawGeometry: null,
+      sourceMaterial: null,
+      previewMesh: null,
+      skinnedMesh: null,
+      skeleton: null,
+      skeletonHelper: null,
+      bones: {},
+      boneList: [],
+      selectedBone: null,
+      bindPoses: {},
+      manualRotations: {},
+      currentAnim: 'idle',
+      isRigged: false,
+      mirrorX: true,
+      xray: true,
+      wireframe: false,
+      showSkeleton: true,
+      showHeatmap: false,
+      falloffPower: 3.5,
+      modelName: 'Personagem_Rigged'
+    };
+
+    /**
+     * ============================================================================
+     * 3. DEFINIÇÃO DOS MARCADORES ANATÔMICOS (LANDMARKS)
+     * ============================================================================
+     */
+    const MARKER_DEFS = [
+      { id: 'headTop',  label: 'Topo da Cabeça',    color: 0x38bdf8, mirror: null,       defaultPos: [0, 1.78, 0.01] },
+      { id: 'neck',     label: 'Pescoço / Queixo',  color: 0x22d3ee, mirror: null,       defaultPos: [0, 1.48, 0.01] },
+      { id: 'hips',     label: 'Pélvis / Quadril',  color: 0xf59e0b, mirror: null,       defaultPos: [0, 0.96, 0.00] },
+      { id: 'elbowL',   label: 'Cotovelo Esq (L)',  color: 0x10b981, mirror: 'elbowR',   defaultPos: [0.36, 1.24, -0.02] },
+      { id: 'elbowR',   label: 'Cotovelo Dir (R)',  color: 0x34d399, mirror: 'elbowL',   defaultPos: [-0.36, 1.24, -0.02] },
+      { id: 'wristL',   label: 'Pulso Esq (L)',     color: 0x10b981, mirror: 'wristR',   defaultPos: [0.58, 1.02, 0.02] },
+      { id: 'wristR',   label: 'Pulso Dir (R)',     color: 0x34d399, mirror: 'wristL',   defaultPos: [-0.58, 1.02, 0.02] },
+      { id: 'kneeL',    label: 'Joelho Esq (L)',    color: 0xa855f7, mirror: 'kneeR',    defaultPos: [0.11, 0.52, 0.02] },
+      { id: 'kneeR',    label: 'Joelho Dir (R)',    color: 0xc084fc, mirror: 'kneeL',    defaultPos: [-0.11, 0.52, 0.02] },
+      { id: 'ankleL',   label: 'Tornozelo Esq (L)', color: 0xa855f7, mirror: 'ankleR',   defaultPos: [0.11, 0.09, -0.01] },
+      { id: 'ankleR',   label: 'Tornozelo Dir (R)', color: 0xc084fc, mirror: 'ankleL',   defaultPos: [-0.11, 0.09, -0.01] }
+    ];
+
+    const markersGroup = new THREE.Group();
+    scene.add(markersGroup);
+    const markersMap = {};
+    let selectedMarkerId = 'hips';
+
+    function initMarkers() {
+      const listEl = document.getElementById('marker-list');
+      listEl.innerHTML = '';
+
+      MARKER_DEFS.forEach((def) => {
+        // Esfera 3D com anel externo para fácil clique
+        const group = new THREE.Group();
+        group.position.set(...def.defaultPos);
+        group.userData.markerId = def.id;
+
+        const core = new THREE.Mesh(
+          new THREE.SphereGeometry(0.026, 20, 20),
+          new THREE.MeshBasicMaterial({ color: def.color, depthTest: false })
+        );
+        core.renderOrder = 999;
+        core.userData.markerId = def.id;
+        group.add(core);
+
+        const halo = new THREE.Mesh(
+          new THREE.RingGeometry(0.032, 0.042, 24),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.7 })
+        );
+        halo.renderOrder = 998;
+        halo.userData.markerId = def.id;
+        group.add(halo);
+
+        markersGroup.add(group);
+        markersMap[def.id] = { def, group, core, halo };
+
+        // Item na Lista Lateral
+        const btn = document.createElement('button');
+        btn.id = `marker-btn-${def.id}`;
+        btn.className = 'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-left bg-slate-900/70 hover:bg-slate-800 border border-slate-800 transition';
+        const hexColor = '#' + def.color.toString(16).padStart(6, '0');
+        btn.innerHTML = `
+          <span class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${hexColor}"></span>
+            <span class="text-slate-200 font-medium">${def.label}</span>
+          </span>
+          <span class="text-[10px] font-mono-tech text-slate-500">${def.mirror ? 'SYM' : 'CTR'}</span>
+        `;
+        btn.addEventListener('click', () => selectMarker(def.id));
+        listEl.appendChild(btn);
+      });
+
+      selectMarker('hips');
+    }
+
+    function selectMarker(id) {
+      selectedMarkerId = id;
+      Object.entries(markersMap).forEach(([key, item]) => {
+        const isSel = key === id;
+        item.halo.material.color.setHex(isSel ? 0x10b981 : 0xffffff);
+        item.halo.scale.setScalar(isSel ? 1.35 : 1.0);
+        const btn = document.getElementById(`marker-btn-${key}`);
+        if (btn) {
+          btn.className = isSel
+            ? 'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-left bg-cyan-500/20 border border-cyan-400/60 transition'
+            : 'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-left bg-slate-900/70 hover:bg-slate-800 border border-slate-800 transition';
+        }
+      });
+
+      if (state.mode === 'markers' && markersMap[id]) {
+        transformControls.attach(markersMap[id].group);
+      }
+    }
+
+    // Espelhamento em Tempo Real ao Mover Marcadores
+    transformControls.addEventListener('objectChange', () => {
+      if (state.mode !== 'markers' || !state.mirrorX) return;
+      const item = markersMap[selectedMarkerId];
+      if (!item) return;
+
+      if (item.def.mirror === null) {
+        // Marcadores centrais permanecem próximos a X = 0
+        item.group.position.x = 0;
+      } else {
+        const mirrorItem = markersMap[item.def.mirror];
+        if (mirrorItem) {
+          mirrorItem.group.position.set(
+            -item.group.position.x,
+            item.group.position.y,
+            item.group.position.z
+          );
+        }
+      }
+    });
+
+    // Seleção de Marcador por Clique Direto no Viewport 3D (Raycaster)
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (state.mode !== 'markers') return;
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 5) return; // Ignorar se foi arrasto de câmera
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const targets = Object.values(markersMap).map((m) => m.core);
+      const hits = raycaster.intersectObjects(targets, false);
+      if (hits.length > 0 && hits[0].object.userData.markerId) {
+        selectMarker(hits[0].object.userData.markerId);
+      }
+    });
+
+    // Auto-Ajustar Marcadores baseado no Bounding Box da Malha Carregada
+    function autoFitMarkersToGeometry(geometry) {
+      if (!geometry) return;
+      geometry.computeBoundingBox();
+      const box = geometry.boundingBox;
+      const min = box.min;
+      const max = box.max;
+      const h = max.y - min.y;
+      const w = max.x - min.x;
+      const cx = (min.x + max.x) * 0.5;
+      const cz = (min.z + max.z) * 0.5;
+
+      const armSpan = Math.max(w * 0.36, h * 0.28);
+      const hipOffset = Math.min(w * 0.09, h * 0.065);
+
+      const estimates = {
+        headTop: [cx, min.y + h * 0.98, cz + 0.01],
+        neck:    [cx, min.y + h * 0.82, cz + 0.01],
+        hips:    [cx, min.y + h * 0.53, cz],
+        elbowL:  [cx + armSpan * 0.62, min.y + h * 0.68, cz - 0.02],
+        elbowR:  [cx - armSpan * 0.62, min.y + h * 0.68, cz - 0.02],
+        wristL:  [cx + armSpan,        min.y + h * 0.55, cz + 0.02],
+        wristR:  [cx - armSpan,        min.y + h * 0.55, cz + 0.02],
+        kneeL:   [cx + hipOffset,      min.y + h * 0.28, cz + 0.02],
+        kneeR:   [cx - hipOffset,      min.y + h * 0.28, cz + 0.02],
+        ankleL:  [cx + hipOffset,      min.y + h * 0.05, cz - 0.01],
+        ankleR:  [cx - hipOffset,      min.y + h * 0.05, cz - 0.01]
+      };
+
+      Object.entries(estimates).forEach(([id, pos]) => {
+        if (markersMap[id]) markersMap[id].group.position.set(...pos);
+      });
+      showToast('Marcadores ajustados automaticamente às proporções do modelo.');
+    }
+
+    /**
+     * ============================================================================
+     * 4. IMPORTAÇÃO MULTI-FORMATO (.GLB, .GLTF, .FBX, .OBJ) & NORMALIZAÇÃO
+     * ============================================================================
+     */
+    function clearCurrentModel() {
+      if (state.previewMesh) {
+        scene.remove(state.previewMesh);
+        state.previewMesh.geometry.dispose();
+        state.previewMesh = null;
+      }
+      if (state.skinnedMesh) {
+        scene.remove(state.skinnedMesh);
+        state.skinnedMesh.geometry.dispose();
+        state.skinnedMesh = null;
+      }
+      if (state.skeletonHelper) {
+        scene.remove(state.skeletonHelper);
+        state.skeletonHelper = null;
+      }
+      state.isRigged = false;
+      state.skeleton = null;
+      state.bones = {};
+      state.boneList = [];
+      state.showHeatmap = false;
+      document.getElementById('toggle-heatmap').checked = false;
+    }
+
+    function processLoadedObject(rootObject, fileName) {
+      clearCurrentModel();
+      state.modelName = fileName.replace(/\.[^/.]+$/, '');
+
+      // Extrair e unificar todas as malhas da cena importada em uma BufferGeometry limpa
+      const geometries = [];
+      let extractedMaterial = null;
+
+      rootObject.updateMatrixWorld(true);
+      rootObject.traverse((child) => {
+        if (child.isMesh && child.geometry) {
+          let geom = child.geometry.clone();
+          geom.applyMatrix4(child.matrixWorld);
+
+          // Converter para não-indexado se necessário para unificação segura
+          if (geom.index) {
+            geom = geom.toNonIndexed();
+          }
+          if (!geom.attributes.normal) {
+            geom.computeVertexNormals();
+          }
+
+          // Manter apenas atributos compatíveis (position, normal, uv)
+          const cleanGeom = new THREE.BufferGeometry();
+          cleanGeom.setAttribute('position', geom.attributes.position);
+          cleanGeom.setAttribute('normal', geom.attributes.normal);
+          if (geom.attributes.uv) {
+            cleanGeom.setAttribute('uv', geom.attributes.uv);
+          } else {
+            const count = geom.attributes.position.count;
+            cleanGeom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+          }
+
+          geometries.push(cleanGeom);
+
+          if (!extractedMaterial && child.material) {
+            const srcMat = Array.isArray(child.material) ? child.material[0] : child.material;
+            extractedMaterial = srcMat.clone();
+          }
+        }
+      });
+
+      if (geometries.length === 0) {
+        showToast('Nenhuma malha 3D encontrada neste arquivo.', true);
+        return;
+      }
+
+      const mergedGeometry = geometries.length === 1
+        ? geometries[0]
+        : BufferGeometryUtils.mergeGeometries(geometries, false);
+
+      // Normalizar Escala para Altura Padrão Humana (1.80m) e Centralizar no Chão (Y = 0)
+      mergedGeometry.computeBoundingBox();
+      const box = mergedGeometry.boundingBox;
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+
+      const targetHeight = 1.80;
+      const scaleFactor = size.y > 0.0001 ? targetHeight / size.y : 1.0;
+
+      mergedGeometry.translate(-center.x, -box.min.y, -center.z);
+      mergedGeometry.scale(scaleFactor, scaleFactor, scaleFactor);
+      mergedGeometry.computeBoundingBox();
+      mergedGeometry.computeBoundingSphere();
+
+      // Preparar array de Vertex Colors para o Weight Heatmap
+      const vCount = mergedGeometry.attributes.position.count;
+      const colors = new Float32Array(vCount * 3).fill(1.0);
+      mergedGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+      state.rawGeometry = mergedGeometry;
+
+      // Material PBR Estilizado para Visualização e Raio-X
+      state.sourceMaterial = new THREE.MeshStandardMaterial({
+        color: extractedMaterial && extractedMaterial.color ? extractedMaterial.color : 0x94a3b8,
+        map: extractedMaterial && extractedMaterial.map ? extractedMaterial.map : null,
+        roughness: 0.55,
+        metalness: 0.15,
+        transparent: state.xray,
+        opacity: state.xray ? 0.72 : 1.0,
+        wireframe: state.wireframe,
+        side: THREE.DoubleSide
+      });
+
+      state.previewMesh = new THREE.Mesh(mergedGeometry, state.sourceMaterial);
+      state.previewMesh.castShadow = true;
+      state.previewMesh.receiveShadow = true;
+      scene.add(state.previewMesh);
+
+      // Atualizar Estatísticas da UI
+      document.getElementById('mesh-status-label').textContent = `${state.modelName} (1.80m)`;
+      document.getElementById('stat-verts').textContent = vCount.toLocaleString('pt-BR');
+      document.getElementById('stat-tris').textContent = Math.floor(vCount / 3).toLocaleString('pt-BR');
+      document.getElementById('stat-rig').textContent = 'Pronto p/ Rig';
+      document.getElementById('stat-rig').className = 'text-xs font-semibold text-cyan-400';
+
+      switchToMode('markers');
+      autoFitMarkersToGeometry(mergedGeometry);
+      showToast(`Modelo "${state.modelName}" importado e normalizado com sucesso!`);
+    }
+
+    async function handleFileUpload(file) {
+      if (!file) return;
+      const ext = file.name.split('.').pop().toLowerCase();
+      const buffer = await file.arrayBuffer();
+
+      try {
+        if (ext === 'glb' || ext === 'gltf') {
+          const loader = new GLTFLoader();
+          loader.parse(buffer, '', (gltf) => {
+            processLoadedObject(gltf.scene, file.name);
+          }, (err) => {
+            console.error(err);
+            showToast('Erro ao ler arquivo GLTF/GLB.', true);
+          });
+        } else if (ext === 'fbx') {
+          const loader = new FBXLoader();
+          const fbx = loader.parse(buffer, '');
+          processLoadedObject(fbx, file.name);
+        } else if (ext === 'obj') {
+          const text = new TextDecoder().decode(buffer);
+          const loader = new OBJLoader();
+          const obj = loader.parse(text);
+          processLoadedObject(obj, file.name);
+        } else {
+          showToast('Formato não suportado. Use .glb, .gltf, .fbx ou .obj.', true);
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Falha ao processar o modelo 3D.', true);
+      }
+    }
+
+    // Gerador de Modelo Humanoide de Teste em A-Pose (para uso imediato)
+    function loadBuiltInHumanoidSample() {
+      const parts = [];
+      const addPart = (geom, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+        const g = geom.index ? geom.toNonIndexed() : geom.clone();
+        g.scale(sx, sy, sz);
+        const m = new THREE.Matrix4();
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz));
+        m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1));
+        g.applyMatrix4(m);
+        parts.push(g);
+      };
+
+      // Cabeça e Pescoço
+      addPart(new THREE.SphereGeometry(0.115, 24, 24), 0, 1.65, 0.01, 0, 0, 0, 0.88, 1.12, 0.96);
+      addPart(new THREE.CylinderGeometry(0.048, 0.058, 0.13, 16), 0, 1.50, 0);
+
+      // Tronco (Peito + Abdômen + Pélvis)
+      addPart(new THREE.CylinderGeometry(0.175, 0.135, 0.30, 24, 8), 0, 1.32, 0, 0, 0, 0, 1.05, 1, 0.65);
+      addPart(new THREE.CylinderGeometry(0.135, 0.145, 0.22, 24, 6), 0, 1.07, 0, 0, 0, 0, 1.02, 1, 0.68);
+      addPart(new THREE.SphereGeometry(0.15, 20, 16), 0, 0.95, 0, 0, 0, 0, 1.05, 0.72, 0.72);
+
+      // Braços em A-Pose
+      [-1, 1].forEach((s) => {
+        // Ombro
+        addPart(new THREE.SphereGeometry(0.068, 16, 16), s * 0.21, 1.41, 0);
+        // Braço Superior
+        addPart(new THREE.CylinderGeometry(0.056, 0.046, 0.27, 16, 8), s * 0.29, 1.31, -0.01, 0, 0, s * 0.62);
+        // Cotovelo
+        addPart(new THREE.SphereGeometry(0.046, 14, 14), s * 0.37, 1.21, -0.02);
+        // Antebraço
+        addPart(new THREE.CylinderGeometry(0.045, 0.036, 0.25, 16, 8), s * 0.47, 1.11, 0.0, 0.08, 0, s * 0.68);
+        // Mão
+        addPart(new THREE.BoxGeometry(0.075, 0.032, 0.065, 2, 2, 2), s * 0.60, 0.99, 0.02, 0, 0, s * 0.68);
+      });
+
+      // Pernas e Pés
+      [-1, 1].forEach((s) => {
+        // Coxa
+        addPart(new THREE.CylinderGeometry(0.085, 0.062, 0.42, 18, 10), s * 0.11, 0.73, 0.01);
+        // Joelho
+        addPart(new THREE.SphereGeometry(0.062, 16, 16), s * 0.11, 0.52, 0.02);
+        // Canela
+        addPart(new THREE.CylinderGeometry(0.060, 0.044, 0.42, 18, 10), s * 0.11, 0.30, 0.0);
+        // Pé
+        addPart(new THREE.BoxGeometry(0.085, 0.065, 0.20, 2, 2, 4), s * 0.11, 0.04, 0.045);
+      });
+
+      const sampleGeom = BufferGeometryUtils.mergeGeometries(parts, false);
+      const dummyGroup = new THREE.Group();
+      const mesh = new THREE.Mesh(
+        sampleGeom,
+        new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.2 })
+      );
+      dummyGroup.add(mesh);
+      processLoadedObject(dummyGroup, 'Humanoide_Base_APose.glb');
+    }
+
+    /**
+     * ============================================================================
+     * 5. MOTOR DE AUTO-RIGGING & CÁLCULO DE PESOS (HEAT / CAPSULE SKINNING)
+     * ============================================================================
+     */
+    function buildSkeletonAndSkinMesh() {
+      if (!state.rawGeometry) {
+        showToast('Importe um modelo 3D ou carregue o Modelo Teste primeiro.', true);
+        return;
+      }
+
+      // Obter posições atuais dos marcadores
+      const P = {};
+      Object.entries(markersMap).forEach(([id, item]) => {
+        P[id] = item.group.position.clone();
+      });
+
+      // Calcular juntas intermediárias anatômicas a partir dos marcadores
+      const hipsPos = P.hips.clone();
+      const neckPos = P.neck.clone();
+      const headTopPos = P.headTop.clone();
+
+      const spinePos = hipsPos.clone().lerp(neckPos, 0.30);
+      const spine1Pos = hipsPos.clone().lerp(neckPos, 0.62);
+      const chestPos = hipsPos.clone().lerp(neckPos, 0.85);
+      const headPos = neckPos.clone().lerp(headTopPos, 0.32);
+
+      // Ombros estimados entre Chest e Cotovelos
+      const shoulderLPos = new THREE.Vector3(
+        THREE.MathUtils.lerp(chestPos.x, P.elbowL.x, 0.42),
+        THREE.MathUtils.lerp(chestPos.y, neckPos.y, 0.45),
+        THREE.MathUtils.lerp(chestPos.z, P.elbowL.z, 0.3)
+      );
+      const shoulderRPos = new THREE.Vector3(
+        THREE.MathUtils.lerp(chestPos.x, P.elbowR.x, 0.42),
+        THREE.MathUtils.lerp(chestPos.y, neckPos.y, 0.45),
+        THREE.MathUtils.lerp(chestPos.z, P.elbowR.z, 0.3)
+      );
+
+      const clavicleLPos = chestPos.clone().lerp(shoulderLPos, 0.42);
+      const clavicleRPos = chestPos.clone().lerp(shoulderRPos, 0.42);
+
+      // Direção das mãos e pés
+      const handDirL = P.wristL.clone().sub(P.elbowL).normalize().multiplyScalar(0.11);
+      const handEndL = P.wristL.clone().add(handDirL);
+
+      const handDirR = P.wristR.clone().sub(P.elbowR).normalize().multiplyScalar(0.11);
+      const handEndR = P.wristR.clone().add(handDirR);
+
+      const upLegLPos = new THREE.Vector3(P.kneeL.x, hipsPos.y - 0.04, hipsPos.z);
+      const upLegRPos = new THREE.Vector3(P.kneeR.x, hipsPos.y - 0.04, hipsPos.z);
+
+      const footLPos = new THREE.Vector3(P.ankleL.x, Math.max(0.02, P.ankleL.y - 0.06), P.ankleL.z + 0.08);
+      const toeLPos = new THREE.Vector3(P.ankleL.x, Math.max(0.01, P.ankleL.y - 0.07), P.ankleL.z + 0.16);
+
+      const footRPos = new THREE.Vector3(P.ankleR.x, Math.max(0.02, P.ankleR.y - 0.06), P.ankleR.z + 0.08);
+      const toeRPos = new THREE.Vector3(P.ankleR.x, Math.max(0.01, P.ankleR.y - 0.07), P.ankleR.z + 0.16);
+
+      // Construir Hierarquia de Ossos (THREE.Bone)
+      const bones = {};
+      const boneList = [];
+
+      function addBone(name, parent, worldPos) {
+        const bone = new THREE.Bone();
+        bone.name = name;
+        if (parent) {
+          parent.updateMatrixWorld(true);
+          const localPos = parent.worldToLocal(worldPos.clone());
+          bone.position.copy(localPos);
+          parent.add(bone);
+        } else {
+          bone.position.copy(worldPos);
+        }
+        bone.updateMatrixWorld(true);
+        bones[name] = bone;
+        boneList.push(bone);
+        return bone;
+      }
+
+      const root = addBone('Root', null, new THREE.Vector3(0, 0, 0));
+      const hips = addBone('Hips', root, hipsPos);
+      const spine = addBone('Spine', hips, spinePos);
+      const spine1 = addBone('Spine1', spine, spine1Pos);
+      const chest = addBone('Chest', spine1, chestPos);
+      const neck = addBone('Neck', chest, neckPos);
+      const head = addBone('Head', neck, headPos);
+
+      // Braço Esquerdo
+      const shoulderL = addBone('Shoulder_L', chest, clavicleLPos);
+      const upperArmL = addBone('UpperArm_L', shoulderL, shoulderLPos);
+      const foreArmL = addBone('ForeArm_L', upperArmL, P.elbowL);
+      const handL = addBone('Hand_L', foreArmL, P.wristL);
+
+      // Braço Direito
+      const shoulderR = addBone('Shoulder_R', chest, clavicleRPos);
+      const upperArmR = addBone('UpperArm_R', shoulderR, shoulderRPos);
+      const foreArmR = addBone('ForeArm_R', upperArmR, P.elbowR);
+      const handR = addBone('Hand_R', foreArmR, P.wristR);
+
+      // Perna Esquerda
+      const upLegL = addBone('UpLeg_L', hips, upLegLPos);
+      const legL = addBone('Leg_L', upLegL, P.kneeL);
+      const footL = addBone('Foot_L', legL, P.ankleL);
+      const toeL = addBone('Toe_L', footL, footLPos);
+
+      // Perna Direita
+      const upLegR = addBone('UpLeg_R', hips, upLegRPos);
+      const legR = addBone('Leg_R', upLegR, P.kneeR);
+      const footR = addBone('Foot_R', legR, P.ankleR);
+      const toeR = addBone('Toe_R', footR, footRPos);
+
+      root.updateMatrixWorld(true);
+      const skeleton = new THREE.Skeleton(boneList);
+
+      // Definir Segmentos Anatômicos (Cápsulas) para Cálculo Preciso de Skin Weights
+      const segments = [
+        { bone: hips,      a: hipsPos,      b: spinePos,     region: 'torso' },
+        { bone: spine,     a: spinePos,     b: spine1Pos,    region: 'torso' },
+        { bone: spine1,    a: spine1Pos,    b: chestPos,     region: 'torso' },
+        { bone: chest,     a: chestPos,     b: neckPos,      region: 'torso' },
+        { bone: neck,      a: neckPos,      b: headPos,      region: 'head' },
+        { bone: head,      a: headPos,      b: headTopPos,   region: 'head' },
+
+        { bone: shoulderL, a: clavicleLPos, b: shoulderLPos, region: 'armL' },
+        { bone: upperArmL, a: shoulderLPos, b: P.elbowL,     region: 'armL' },
+        { bone: foreArmL,  a: P.elbowL,     b: P.wristL,     region: 'armL' },
+        { bone: handL,     a: P.wristL,     b: handEndL,     region: 'armL' },
+
+        { bone: shoulderR, a: clavicleRPos, b: shoulderRPos, region: 'armR' },
+        { bone: upperArmR, a: shoulderRPos, b: P.elbowR,     region: 'armR' },
+        { bone: foreArmR,  a: P.elbowR,     b: P.wristR,     region: 'armR' },
+        { bone: handR,     a: P.wristR,     b: handEndR,     region: 'armR' },
+
+        { bone: upLegL,    a: upLegLPos,    b: P.kneeL,      region: 'legL' },
+        { bone: legL,      a: P.kneeL,      b: P.ankleL,     region: 'legL' },
+        { bone: footL,     a: P.ankleL,     b: footLPos,     region: 'legL' },
+        { bone: toeL,      a: footLPos,     b: toeLPos,      region: 'legL' },
+
+        { bone: upLegR,    a: upLegRPos,    b: P.kneeR,      region: 'legR' },
+        { bone: legR,      a: P.kneeR,      b: P.ankleR,     region: 'legR' },
+        { bone: footR,     a: P.ankleR,     b: footRPos,     region: 'legR' },
+        { bone: toeR,      a: footRPos,     b: toeRPos,      region: 'legR' }
+      ];
+
+      // Função de distância ponto-segmento 3D
+      const ab = new THREE.Vector3();
+      const ap = new THREE.Vector3();
+      function distToSegment(p, a, b) {
+        ab.subVectors(b, a);
+        ap.subVectors(p, a);
+        const lenSq = ab.lengthSq();
+        if (lenSq < 1e-8) return ap.length();
+        const t = THREE.MathUtils.clamp(ap.dot(ab) / lenSq, 0, 1);
+        const closestX = a.x + ab.x * t;
+        const closestY = a.y + ab.y * t;
+        const closestZ = a.z + ab.z * t;
+        const dx = p.x - closestX;
+        const dy = p.y - closestY;
+        const dz = p.z - closestZ;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+      }
+
+      // Clonar geometria e computar skinIndices e skinWeights para cada vértice
+      const skinnedGeo = state.rawGeometry.clone();
+      const posAttr = skinnedGeo.attributes.position;
+      const vCount = posAttr.count;
+
+      const skinIndices = new Uint16Array(vCount * 4);
+      const skinWeights = new Float32Array(vCount * 4);
+      const vPos = new THREE.Vector3();
+      const falloff = state.falloffPower;
+
+      for (let i = 0; i < vCount; i++) {
+        vPos.fromBufferAttribute(posAttr, i);
+
+        // Penalidade anatômica para evitar que vértices da perna esquerda sejam puxados pela perna direita (ou braço pelo tronco)
+        const influences = [];
+        for (let s = 0; s < segments.length; s++) {
+          const seg = segments[s];
+          let d = distToSegment(vPos, seg.a, seg.b);
+
+          // Isolamento lateral de pernas abaixo da pélvis
+          if (vPos.y < hipsPos.y - 0.04) {
+            if (seg.region === 'legL' && vPos.x < -0.01) d += 0.45;
+            if (seg.region === 'legR' && vPos.x > 0.01) d += 0.45;
+          }
+
+          // Isolamento de braços vs tronco
+          const isInArmZoneL = vPos.x > shoulderLPos.x - 0.02 && vPos.y > hipsPos.y - 0.05;
+          const isInArmZoneR = vPos.x < shoulderRPos.x + 0.02 && vPos.y > hipsPos.y - 0.05;
+          if (isInArmZoneL && seg.region === 'torso') d += 0.25;
+          if (isInArmZoneR && seg.region === 'torso') d += 0.25;
+          if (!isInArmZoneL && seg.region === 'armL') d += 0.28;
+          if (!isInArmZoneR && seg.region === 'armR') d += 0.28;
+
+          const weight = 1.0 / Math.pow(Math.max(d, 0.008), falloff);
+          influences.push({ boneIdx: boneList.indexOf(seg.bone), weight });
+        }
+
+        // Selecionar os 4 ossos mais influentes e normalizar soma = 1.0
+        influences.sort((a, b) => b.weight - a.weight);
+        let sum = 0;
+        for (let k = 0; k < 4; k++) sum += influences[k].weight;
+
+        for (let k = 0; k < 4; k++) {
+          skinIndices[i * 4 + k] = influences[k].boneIdx;
+          skinWeights[i * 4 + k] = sum > 0 ? influences[k].weight / sum : (k === 0 ? 1 : 0);
+        }
+      }
+
+      skinnedGeo.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndices, 4));
+      skinnedGeo.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeights, 4));
+
+      // Remover malha estática e instanciar THREE.SkinnedMesh
+      if (state.previewMesh) {
+        scene.remove(state.previewMesh);
+        state.previewMesh = null;
+      }
+      if (state.skinnedMesh) {
+        scene.remove(state.skinnedMesh);
+      }
+      if (state.skeletonHelper) {
+        scene.remove(state.skeletonHelper);
+      }
+
+      const skinnedMesh = new THREE.SkinnedMesh(skinnedGeo, state.sourceMaterial);
+      skinnedMesh.name = `${state.modelName}_SkinnedMesh`;
+      skinnedMesh.castShadow = true;
+      skinnedMesh.receiveShadow = true;
+      skinnedMesh.add(root);
+      skinnedMesh.bind(skeleton);
+      scene.add(skinnedMesh);
+
+      const helper = new THREE.SkeletonHelper(root);
+      helper.visible = state.showSkeleton;
+      scene.add(helper);
+
+      // Salvar estado e poses iniciais (Bind Pose)
+      state.skinnedMesh = skinnedMesh;
+      state.skeleton = skeleton;
+      state.skeletonHelper = helper;
+      state.bones = bones;
+      state.boneList = boneList;
+      state.isRigged = true;
+      state.bindPoses = {};
+      state.manualRotations = {};
+
+      boneList.forEach((b) => {
+        state.bindPoses[b.name] = {
+          pos: b.position.clone(),
+          rot: b.rotation.clone()
+        };
+        state.manualRotations[b.name] = { x: 0, y: 0, z: 0 };
+      });
+
+      populateBoneHierarchyUI();
+      selectBoneForInspector(bones['Hips']);
+      switchToMode('pose');
+      showToast('Auto-Rig concluído! 22 ossos e pesos suaves vinculados à malha.');
+    }
+
+    /**
+     * ============================================================================
+     * 6. VISUALIZADOR DE MAPA DE CALOR DE PESOS (WEIGHT HEATMAP) & INSPETOR
+     * ============================================================================
+     */
+    function updateWeightHeatmapColors() {
+      if (!state.skinnedMesh) return;
+      const geo = state.skinnedMesh.geometry;
+      const mat = state.skinnedMesh.material;
+
+      if (!state.showHeatmap || !state.selectedBone) {
+        mat.vertexColors = false;
+        mat.needsUpdate = true;
+        return;
+      }
+
+      const targetBoneIdx = state.boneList.indexOf(state.selectedBone);
+      const skinIdx = geo.attributes.skinIndex;
+      const skinWgt = geo.attributes.skinWeight;
+      const colorAttr = geo.attributes.color;
+      const c = new THREE.Color();
+
+      for (let i = 0; i < colorAttr.count; i++) {
+        let w = 0;
+        for (let k = 0; k < 4; k++) {
+          if (skinIdx.getComponent(i, k) === targetBoneIdx) {
+            w += skinWgt.getComponent(i, k);
+          }
+        }
+        w = THREE.MathUtils.clamp(w, 0, 1);
+
+        // Gradiente térmico estilo Blender: Azul Escuro (0.0) -> Verde (0.5) -> Amarelo -> Vermelho (1.0)
+        if (w < 0.01) {
+          c.setRGB(0.12, 0.18, 0.35);
+        } else {
+          const hue = (1.0 - w) * 0.66; // 0.66 (Azul) até 0.0 (Vermelho)
+          c.setHSL(hue, 0.95, 0.50);
+        }
+        colorAttr.setXYZ(i, c.r, c.g, c.b);
+      }
+
+      colorAttr.needsUpdate = true;
+      mat.vertexColors = true;
+      mat.needsUpdate = true;
+    }
+
+    function populateBoneHierarchyUI() {
+      const container = document.getElementById('bone-hierarchy-list');
+      container.innerHTML = '';
+
+      function traverseBone(bone, depth = 0) {
+        const btn = document.createElement('button');
+        btn.id = `bone-tree-btn-${bone.name}`;
+        btn.className = 'w-full flex items-center gap-1.5 py-1 px-2 rounded hover:bg-slate-800/80 text-left text-slate-300 transition';
+        btn.style.paddingLeft = `${depth * 10 + 8}px`;
+        btn.innerHTML = `
+          <span class="w-1.5 h-1.5 rounded-full ${depth === 0 ? 'bg-amber-400' : 'bg-emerald-400'} shrink-0"></span>
+          <span class="truncate">${bone.name}</span>
+        `;
+        btn.addEventListener('click', () => selectBoneForInspector(bone));
+        container.appendChild(btn);
+
+        bone.children.forEach((child) => {
+          if (child.isBone) traverseBone(child, depth + 1);
+        });
+      }
+
+      if (state.bones['Root']) {
+        traverseBone(state.bones['Root'], 0);
+      }
+    }
+
+    function selectBoneForInspector(bone) {
+      if (!bone) return;
+      state.selectedBone = bone;
+      document.getElementById('selected-bone-name').textContent = bone.name;
+
+      // Destacar na lista
+      state.boneList.forEach((b) => {
+        const el = document.getElementById(`bone-tree-btn-${b.name}`);
+        if (!el) return;
+        el.className = b === bone
+          ? 'w-full flex items-center gap-1.5 py-1 px-2 rounded bg-emerald-500/20 border border-emerald-500/40 text-left text-emerald-200 font-semibold transition'
+          : 'w-full flex items-center gap-1.5 py-1 px-2 rounded hover:bg-slate-800/80 text-left text-slate-300 transition';
+      });
+
+      // Sincronizar sliders manuais
+      const rot = state.manualRotations[bone.name] || { x: 0, y: 0, z: 0 };
+      ['x', 'y', 'z'].forEach((axis) => {
+        document.getElementById(`slider-rot-${axis}`).value = rot[axis];
+        document.getElementById(`val-rot-${axis}`).textContent = `${rot[axis]}°`;
+      });
+
+      if (state.showHeatmap) {
+        updateWeightHeatmapColors();
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 7. TROCA DE MODOS (MARCADORES vs POSE & ANIMAÇÃO)
+     * ============================================================================
+     */
+    function switchToMode(mode) {
+      state.mode = mode;
+      const btnMarkers = document.getElementById('step-markers');
+      const btnPose = document.getElementById('step-pose');
+      const btnExport = document.getElementById('btn-export-glb');
+
+      const leftMarkers = document.getElementById('left-markers-view');
+      const leftSkeleton = document.getElementById('left-skeleton-view');
+      const animSec = document.getElementById('animation-section');
+      const inspSec = document.getElementById('bone-inspector-section');
+
+      if (mode === 'markers') {
+        markersGroup.visible = true;
+        transformControls.visible = true;
+        transformControls.enabled = true;
+        selectMarker(selectedMarkerId);
+
+        leftMarkers.classList.remove('hidden');
+        leftSkeleton.classList.add('hidden');
+        leftSkeleton.classList.remove('flex');
+
+        btnMarkers.className = 'step-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 transition flex items-center gap-1.5';
+
+        if (state.isRigged) {
+          btnPose.disabled = false;
+          btnPose.className = 'step-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800/80 text-slate-300 hover:text-white border border-slate-700 transition flex items-center gap-1.5';
+        }
+      } else if (mode === 'pose' && state.isRigged) {
+        markersGroup.visible = false;
+        transformControls.detach();
+        transformControls.visible = false;
+        transformControls.enabled = false;
+
+        leftMarkers.classList.add('hidden');
+        leftSkeleton.classList.remove('hidden');
+        leftSkeleton.classList.add('flex');
+
+        btnMarkers.className = 'step-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800/80 text-slate-300 hover:text-white border border-slate-700 transition flex items-center gap-1.5';
+        btnPose.disabled = false;
+        btnPose.className = 'step-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 transition flex items-center gap-1.5';
+
+        btnExport.disabled = false;
+        btnExport.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/50 transition flex items-center gap-1.5 cursor-pointer';
+
+        animSec.classList.remove('opacity-45', 'pointer-events-none');
+        inspSec.classList.remove('opacity-45', 'pointer-events-none');
+
+        document.getElementById('stat-rig').textContent = 'Rigged (22)';
+        document.getElementById('stat-rig').className = 'text-xs font-semibold text-emerald-400';
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 8. ANIMAÇÕES PROCEDURAIS & EXPORTAÇÃO .GLB (COM SKELETON + ANIMATION CLIPS)
+     * ============================================================================
+     */
+    function applyPoseAtTime(t, animName) {
+      if (!state.isRigged) return;
+      const B = state.bones;
+
+      // Restaurar Bind Pose
+      state.boneList.forEach((b) => {
+        const bp = state.bindPoses[b.name];
+        if (bp) {
+          b.position.copy(bp.pos);
+          b.rotation.copy(bp.rot);
+        }
+      });
+
+      if (animName === 'idle') {
+        const s = Math.sin(t * 2.2);
+        B.Hips.position.y += s * 0.008;
+        B.Spine.rotation.x += s * 0.025;
+        B.Chest.rotation.x += s * 0.03;
+        B.Head.rotation.y += Math.cos(t * 1.1) * 0.05;
+        B.UpperArm_L.rotation.z -= 0.04 + s * 0.02;
+        B.UpperArm_R.rotation.z += 0.04 + s * 0.02;
+      } else if (animName === 'walk') {
+        const s = t * 4.5;
+        const stride = Math.sin(s);
+        const bounce = Math.abs(Math.cos(s));
+        B.Hips.position.y += bounce * 0.025 - 0.015;
+        B.Hips.rotation.y += stride * 0.09;
+        B.Chest.rotation.y -= stride * 0.11;
+
+        B.UpLeg_L.rotation.x += stride * 0.45;
+        B.Leg_L.rotation.x += Math.max(0, -stride * 0.65);
+        B.UpLeg_R.rotation.x -= stride * 0.45;
+        B.Leg_R.rotation.x += Math.max(0, stride * 0.65);
+
+        B.UpperArm_L.rotation.x -= stride * 0.38;
+        B.ForeArm_L.rotation.x -= 0.25;
+        B.UpperArm_R.rotation.x += stride * 0.38;
+        B.ForeArm_R.rotation.x -= 0.25;
+      } else if (animName === 'run') {
+        const s = t * 7.8;
+        const stride = Math.sin(s);
+        const bounce = Math.abs(Math.cos(s));
+        B.Hips.position.y += bounce * 0.045 - 0.025;
+        B.Spine.rotation.x += 0.14;
+        B.Chest.rotation.y -= stride * 0.18;
+
+        B.UpLeg_L.rotation.x += stride * 0.72;
+        B.Leg_L.rotation.x += Math.max(0, -stride * 0.95) + 0.15;
+        B.UpLeg_R.rotation.x -= stride * 0.72;
+        B.Leg_R.rotation.x += Math.max(0, stride * 0.95) + 0.15;
+
+        B.UpperArm_L.rotation.x -= stride * 0.65;
+        B.ForeArm_L.rotation.x -= 0.75;
+        B.UpperArm_R.rotation.x += stride * 0.65;
+        B.ForeArm_R.rotation.x -= 0.75;
+      } else if (animName === 'wave') {
+        const w = Math.sin(t * 5.5);
+        B.Head.rotation.z += 0.08;
+        B.UpperArm_L.rotation.z += 1.45;
+        B.UpperArm_L.rotation.x -= 0.25;
+        B.ForeArm_L.rotation.z += 0.55 + w * 0.35;
+        B.Hand_L.rotation.z += w * 0.25;
+      }
+
+      // Somar rotações manuais do Inspetor de Juntas
+      state.boneList.forEach((b) => {
+        const m = state.manualRotations[b.name];
+        if (m && (m.x !== 0 || m.y !== 0 || m.z !== 0)) {
+          b.rotation.x += THREE.MathUtils.degToRad(m.x);
+          b.rotation.y += THREE.MathUtils.degToRad(m.y);
+          b.rotation.z += THREE.MathUtils.degToRad(m.z);
+        }
+      });
+    }
+
+    // Construir THREE.AnimationClips reais para embutir no arquivo .GLB exportado
+    function buildAnimationClipsForExport() {
+      const clips = [];
+      const animConfigs = [
+        { name: 'Idle', duration: 2.85, fps: 24, key: 'idle' },
+        { name: 'Walk', duration: 1.40, fps: 24, key: 'walk' },
+        { name: 'Run',  duration: 0.80, fps: 24, key: 'run' },
+        { name: 'Wave', duration: 1.15, fps: 24, key: 'wave' }
+      ];
+
+      // Salvar estado manual temporariamente e zerar para gravar clipes limpos
+      const savedManual = JSON.parse(JSON.stringify(state.manualRotations));
+      state.boneList.forEach((b) => { state.manualRotations[b.name] = { x: 0, y: 0, z: 0 }; });
+
+      animConfigs.forEach((cfg) => {
+        const steps = Math.ceil(cfg.duration * cfg.fps);
+        const times = [];
+        const boneQuats = {};
+        const hipsPositions = [];
+
+        state.boneList.forEach((b) => { boneQuats[b.name] = []; });
+
+        for (let i = 0; i <= steps; i++) {
+          const time = (i / steps) * cfg.duration;
+          times.push(time);
+          applyPoseAtTime(time, cfg.key);
+
+          hipsPositions.push(
+            state.bones['Hips'].position.x,
+            state.bones['Hips'].position.y,
+            state.bones['Hips'].position.z
+          );
+          state.boneList.forEach((b) => {
+            boneQuats[b.name].push(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
+          });
+        }
+
+        const tracks = [
+          new THREE.VectorKeyframeTrack('Hips.position', times, hipsPositions)
+        ];
+        state.boneList.forEach((b) => {
+          tracks.push(new THREE.QuaternionKeyframeTrack(`${b.name}.quaternion`, times, boneQuats[b.name]));
+        });
+
+        clips.push(new THREE.AnimationClip(cfg.name, cfg.duration, tracks));
+      });
+
+      // Restaurar estado
+      state.manualRotations = savedManual;
+      applyPoseAtTime(0, 'bind');
+      return clips;
+    }
+
+    function exportRiggedGLB() {
+      if (!state.isRigged || !state.skinnedMesh) return;
+      showToast('Gerando arquivo .GLB com esqueleto e animações...');
+
+      // Desativar vertexColors de heatmap e raio-x antes de exportar
+      const prevVertexColors = state.skinnedMesh.material.vertexColors;
+      const prevTransparent = state.skinnedMesh.material.transparent;
+      const prevOpacity = state.skinnedMesh.material.opacity;
+
+      state.skinnedMesh.material.vertexColors = false;
+      state.skinnedMesh.material.transparent = false;
+      state.skinnedMesh.material.opacity = 1.0;
+      state.skinnedMesh.material.needsUpdate = true;
+
+      const animations = buildAnimationClipsForExport();
+      const exporter = new GLTFExporter();
+
+      exporter.parse(
+        state.skinnedMesh,
+        (result) => {
+          const blob = new Blob([result], { type: 'application/octet-stream' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `${state.modelName}_Rigged.glb`;
+          link.click();
+          URL.revokeObjectURL(url);
+
+          // Restaurar visual do estúdio
+          state.skinnedMesh.material.vertexColors = prevVertexColors;
+          state.skinnedMesh.material.transparent = prevTransparent;
+          state.skinnedMesh.material.opacity = prevOpacity;
+          state.skinnedMesh.material.needsUpdate = true;
+
+          showToast(`Exportado: ${state.modelName}_Rigged.glb (pronto para Three.js / Blender / Unity)!`);
+        },
+        (err) => {
+          console.error(err);
+          showToast('Erro ao exportar arquivo .GLB.', true);
+        },
+        { binary: true, animations }
+      );
+    }
+
+    /**
+     * ============================================================================
+     * 9. EVENTOS DE INTERFACE & DRAG-AND-DROP
+     * ============================================================================
+     */
+    const fileInput = document.getElementById('file-input');
+    document.getElementById('btn-import').addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        handleFileUpload(e.target.files[0]);
+        fileInput.value = '';
+      }
+    });
+
+    // Drag and Drop global
+    const dropOverlay = document.getElementById('drop-overlay');
+    let dragCounter = 0;
+    window.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dragCounter++;
+      dropOverlay.classList.remove('opacity-0');
+      dropOverlay.classList.add('opacity-100');
+    });
+    window.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      dragCounter--;
+      if (dragCounter <= 0) {
+        dragCounter = 0;
+        dropOverlay.classList.remove('opacity-100');
+        dropOverlay.classList.add('opacity-0');
+      }
+    });
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragCounter = 0;
+      dropOverlay.classList.remove('opacity-100');
+      dropOverlay.classList.add('opacity-0');
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleFileUpload(e.dataTransfer.files[0]);
+      }
+    });
+
+    document.getElementById('btn-load-sample').addEventListener('click', loadBuiltInHumanoidSample);
+    document.getElementById('btn-autofit-markers').addEventListener('click', () => {
+      if (!state.rawGeometry) {
+        showToast('Carregue um modelo 3D primeiro.', true);
+        return;
+      }
+      autoFitMarkersToGeometry(state.rawGeometry);
+    });
+
+    document.getElementById('btn-auto-rig').addEventListener('click', buildSkeletonAndSkinMesh);
+    document.getElementById('step-markers').addEventListener('click', () => switchToMode('markers'));
+    document.getElementById('step-pose').addEventListener('click', () => switchToMode('pose'));
+    document.getElementById('btn-export-glb').addEventListener('click', exportRiggedGLB);
+
+    // Toggles de Visualização
+    document.getElementById('toggle-mirror').addEventListener('change', (e) => {
+      state.mirrorX = e.target.checked;
+    });
+
+    document.getElementById('toggle-xray').addEventListener('change', (e) => {
+      state.xray = e.target.checked;
+      if (state.sourceMaterial) {
+        state.sourceMaterial.transparent = state.xray;
+        state.sourceMaterial.opacity = state.xray ? 0.72 : 1.0;
+        state.sourceMaterial.needsUpdate = true;
+      }
+    });
+
+    document.getElementById('toggle-wireframe').addEventListener('change', (e) => {
+      state.wireframe = e.target.checked;
+      if (state.sourceMaterial) {
+        state.sourceMaterial.wireframe = state.wireframe;
+      }
+    });
+
+    document.getElementById('toggle-skeleton').addEventListener('change', (e) => {
+      state.showSkeleton = e.target.checked;
+      if (state.skeletonHelper) {
+        state.skeletonHelper.visible = state.showSkeleton;
+      }
+    });
+
+    document.getElementById('toggle-heatmap').addEventListener('change', (e) => {
+      state.showHeatmap = e.target.checked;
+      updateWeightHeatmapColors();
+    });
+
+    document.getElementById('slider-falloff').addEventListener('input', (e) => {
+      state.falloffPower = parseFloat(e.target.value);
+      document.getElementById('val-falloff').textContent = state.falloffPower.toFixed(1);
+    });
+
+    // Seleção de Animação
+    const animBtns = document.querySelectorAll('.anim-btn');
+    animBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.currentAnim = btn.dataset.anim;
+        animBtns.forEach((b) => {
+          b.className = b.dataset.anim === 'bind'
+            ? 'anim-btn col-span-2 py-1.5 px-2.5 rounded-lg text-xs font-medium bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700 text-center'
+            : 'anim-btn py-2 px-2.5 rounded-lg text-xs font-medium bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700 text-left';
+        });
+        btn.className = btn.dataset.anim === 'bind'
+          ? 'anim-btn col-span-2 py-1.5 px-2.5 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-center'
+          : 'anim-btn py-2 px-2.5 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-left';
+      });
+    });
+
+    // Sliders de Rotação Manual do Osso
+    ['x', 'y', 'z'].forEach((axis) => {
+      const slider = document.getElementById(`slider-rot-${axis}`);
+      slider.addEventListener('input', () => {
+        if (!state.selectedBone) return;
+        const val = parseInt(slider.value, 10);
+        state.manualRotations[state.selectedBone.name][axis] = val;
+        document.getElementById(`val-rot-${axis}`).textContent = `${val}°`;
+      });
+    });
+
+    document.getElementById('btn-reset-bone-rot').addEventListener('click', () => {
+      if (!state.selectedBone) return;
+      state.manualRotations[state.selectedBone.name] = { x: 0, y: 0, z: 0 };
+      ['x', 'y', 'z'].forEach((axis) => {
+        document.getElementById(`slider-rot-${axis}`).value = 0;
+        document.getElementById(`val-rot-${axis}`).textContent = '0°';
+      });
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    /**
+     * ============================================================================
+     * 10. INICIALIZAÇÃO & LOOP DE RENDERIZAÇÃO
+     * ============================================================================
+     */
+    initMarkers();
+    loadBuiltInHumanoidSample(); // Carrega um modelo inicial pronto para testar imediatamente
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime();
+
+      // Manter os anéis dos marcadores voltados para a câmera
+      if (markersGroup.visible) {
+        Object.values(markersMap).forEach((m) => {
+          m.halo.quaternion.copy(camera.quaternion);
+        });
+      }
+
+      if (state.isRigged && state.mode === 'pose') {
+        applyPoseAtTime(elapsed, state.currentAnim);
+      }
+
+      orbitControls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      animate();
+    };
+  </script>
+</body>
+</html>
